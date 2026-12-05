@@ -15,6 +15,7 @@
     button:disabled { background: #9bb8a7; }
     button.mini { width: auto; margin: 10px 8px 4px 0; padding: 8px 14px; font-size: 14px; }
     button.warn { background: #b3472f; }
+    button.gray { background: #6b7a6f; }
     #result { margin-top: 24px; padding: 16px; background: #fff; border-radius: 12px; display: none; }
     .big { font-size: 32px; font-weight: 700; }
     .day { background: #fff; border-radius: 12px; padding: 14px; margin-top: 14px; }
@@ -25,6 +26,9 @@
     .meta { color: #5b6b5f; font-size: 14px; font-weight: 400; }
     ul, ol { margin: 8px 0; padding-left: 20px; }
     .hiddenInfo { margin-top: 16px; color: #5b6b5f; font-size: 14px; }
+    #picker { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); overflow-y: auto; padding: 16px; box-sizing: border-box; z-index: 10; }
+    .sheet { background: #fff; border-radius: 14px; padding: 16px; }
+    .opt { border-top: 1px solid #e3e9e4; padding: 10px 0; }
   </style>
 </head>
 <body>
@@ -68,6 +72,7 @@
   <h2>План на неделю</h2>
   <button id="genBtn" onclick="generateWeek()" disabled>Составить неделю</button>
   <div id="week"></div>
+  <div id="picker"></div>
 
   <script>
     const FIELDS = ['sex', 'age', 'height', 'weight', 'activity', 'goal'];
@@ -80,6 +85,7 @@
     let recipes = [];    // база рецептов из recipes.json
     let week = null;     // текущий план недели
     let hidden = JSON.parse(localStorage.getItem('hidden') || '[]');  // скрытые («не люблю») блюда
+    let pickCtx = null;  // какой приём пищи какого дня сейчас меняем
 
     // ---------- Профиль и норма ----------
     function calculate() {
@@ -128,7 +134,7 @@
       for (let d = 0; d < 7; d++) {
         const day = [];
         for (const meal of MEALS) {
-          let pool = recipes.filter(r => r.meal === meal && !hidden.includes(r.id));
+          const pool = recipes.filter(r => r.meal === meal && !hidden.includes(r.id));
           if (pool.length === 0) { alert('Все блюда для этого приёма пищи скрыты. Нажми «Вернуть все» внизу.'); return; }
           let fresh = pool.filter(r => !used[meal].slice(-2).includes(r.id));
           if (fresh.length === 0) fresh = pool;
@@ -142,11 +148,10 @@
       renderWeek();
     }
 
-    // ---------- Замена блюда ----------
+    // ---------- Случайная замена / «Не люблю» ----------
     function replaceMeal(d, m, hide) {
       const meal = MEALS[m];
       const current = week[d][m].id;
-      // кандидаты: тот же приём пищи, не текущее, не скрытые
       const pool = recipes.filter(r => r.meal === meal && r.id !== current && !hidden.includes(r.id));
       if (pool.length === 0) { alert('Альтернатив пока нет. Добавим больше рецептов!'); return; }
 
@@ -172,6 +177,59 @@
       renderWeek();
     }
 
+    // ---------- Окно выбора замены ----------
+    function openPicker(d, m) {
+      pickCtx = { d, m };
+      renderPicker();
+      document.getElementById('picker').style.display = 'block';
+    }
+
+    function closePicker() {
+      document.getElementById('picker').style.display = 'none';
+    }
+
+    function renderPicker() {
+      const { d, m } = pickCtx;
+      const meal = MEALS[m];
+      const current = week[d][m].id;
+      const list = recipes.filter(r => r.meal === meal && r.id !== current && !hidden.includes(r.id));
+
+      let html = `<div class="sheet"><h3>${MEAL_NAMES[meal]}: выбери замену</h3>`;
+      if (list.length === 0) {
+        html += '<p>Альтернатив пока нет. Добавим больше рецептов!</p>';
+      } else {
+        html += `<button class="mini" onclick="replaceMeal(pickCtx.d, pickCtx.m, false); closePicker()">Случайное блюдо</button>`;
+      }
+      list.forEach(r => {
+        const x = makeItem(r, meal).portion;
+        html += `<div class="opt">
+          <b>${r.name}</b>
+          <div class="meta">${Math.round(r.kcal * x)} ккал · ${r.time} мин</div>
+          <button class="mini" onclick="pickRecipe('${r.id}')">Выбрать</button>
+          <button class="mini warn" onclick="hideRecipe('${r.id}')">Не люблю</button>
+        </div>`;
+      });
+      html += `<button class="mini gray" onclick="closePicker()">Закрыть</button></div>`;
+      document.getElementById('picker').innerHTML = html;
+    }
+
+    function pickRecipe(id) {
+      const { d, m } = pickCtx;
+      const r = recipes.find(x => x.id === id);
+      week[d][m] = makeItem(r, MEALS[m]);
+      saveWeek();
+      closePicker();
+      renderWeek();
+    }
+
+    function hideRecipe(id) {
+      if (!hidden.includes(id)) {
+        hidden.push(id);
+        localStorage.setItem('hidden', JSON.stringify(hidden));
+      }
+      renderPicker();   // обновляем список: скрытое блюдо исчезает
+    }
+
     // ---------- Отрисовка недели ----------
     function renderWeek() {
       if (!week) return;
@@ -195,7 +253,7 @@
             </summary>
             <b>Ингредиенты (на 1 человека):</b><ul>${ing}</ul>
             <b>Приготовление:</b><ol>${steps}</ol>
-            <button class="mini" onclick="replaceMeal(${i}, ${mi}, false)">Заменить</button>
+            <button class="mini" onclick="openPicker(${i}, ${mi})">Заменить</button>
             <button class="mini warn" onclick="replaceMeal(${i}, ${mi}, true)">Не люблю</button>
           </details>`;
         });
