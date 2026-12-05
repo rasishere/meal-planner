@@ -25,10 +25,13 @@
     summary { cursor: pointer; font-weight: 600; }
     .meta { color: #5b6b5f; font-size: 14px; font-weight: 400; }
     ul, ol { margin: 8px 0; padding-left: 20px; }
-    .hiddenInfo { margin-top: 16px; color: #5b6b5f; font-size: 14px; }
-    #picker { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); overflow-y: auto; padding: 16px; box-sizing: border-box; z-index: 10; }
+    .info { margin-top: 12px; color: #5b6b5f; font-size: 14px; line-height: 1.6; }
+    #picker, #prefs { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); overflow-y: auto; padding: 16px; box-sizing: border-box; z-index: 10; }
     .sheet { background: #fff; border-radius: 14px; padding: 16px; }
     .opt { border-top: 1px solid #e3e9e4; padding: 10px 0; }
+    h4.cat { margin: 18px 0 4px; color: #2e7d4f; font-size: 16px; }
+    .prow { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-top: 1px solid #e3e9e4; }
+    .prow select { width: auto; padding: 8px; font-size: 15px; }
   </style>
 </head>
 <body>
@@ -69,9 +72,15 @@
     <p>Белки: <b id="prot"></b> г<br>Жиры: <b id="fat"></b> г<br>Углеводы: <b id="carb"></b> г</p>
   </div>
 
+  <h2>Мои продукты</h2>
+  <div class="info" id="prefsInfo"></div>
+  <button id="prefsBtn" class="gray" onclick="openPrefs(false)" disabled>Настроить продукты</button>
+
   <h2>План на неделю</h2>
   <button id="genBtn" onclick="generateWeek()" disabled>Составить неделю</button>
   <div id="week"></div>
+
+  <div id="prefs"></div>
   <div id="picker"></div>
 
   <script>
@@ -81,11 +90,42 @@
     const MEAL_NAMES = { breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин' };
     const SPLIT = { breakfast: 0.25, lunch: 0.40, dinner: 0.35 };
 
+    // Отделы магазина. Первое совпадение по ключевому слову побеждает.
+    const CAT_ORDER = ['Овощи и фрукты', 'Мясо и рыба', 'Молочное и яйца', 'Крупы и макароны',
+                       'Хлеб', 'Консервы и соусы', 'Масла, орехи, сладкое', 'Другое'];
+    const CAT_KEYWORDS = [
+      ['Консервы и соусы', ['консерв', 'томаты в', 'соус']],
+      ['Мясо и рыба', ['куриная', 'индейк', 'лосос', 'говядин', 'креветк', 'фарш']],
+      ['Молочное и яйца', ['молоко', 'яйц', 'творог', 'йогурт', 'пармезан', 'сыр', 'кефир']],
+      ['Хлеб', ['хлеб']],
+      ['Масла, орехи, сладкое', ['масло', 'орех', 'миндал', 'мёд']],
+      ['Крупы и макароны', ['хлопья', 'гречк', 'паста', 'рис', 'чечевиц', 'кускус', 'мюсли']],
+      ['Овощи и фрукты', ['банан', 'помидор', 'перец', 'ягод', 'яблок', 'огурец', 'лук', 'брокколи', 'морковь', 'картофел', 'цукини', 'салат']]
+    ];
+
     let target = null;   // дневная норма
     let recipes = [];    // база рецептов из recipes.json
     let week = null;     // текущий план недели
-    let hidden = JSON.parse(localStorage.getItem('hidden') || '[]');  // скрытые («не люблю») блюда
     let pickCtx = null;  // какой приём пищи какого дня сейчас меняем
+    let prefsThenGen = false;  // после настройки продуктов сразу составить неделю?
+
+    // Предпочтения по продуктам: { 'Креветки очищенные': 'avoid' | 'like' }, «нормально» не храним
+    let prefs = JSON.parse(localStorage.getItem('prefs') || '{}');
+    // Скрытые блюда («не люблю» конкретное блюдо): список id
+    let hidden = JSON.parse(localStorage.getItem('hidden') || '[]');
+
+    // Перенос отметок из предыдущей версии (оценка блюд по одному)
+    const oldTaste = JSON.parse(localStorage.getItem('taste') || '{}');
+    Object.keys(oldTaste).forEach(id => { if (oldTaste[id] === 'dislike' && !hidden.includes(id)) hidden.push(id); });
+    localStorage.removeItem('taste');
+    localStorage.removeItem('tasteSeen');
+
+    function savePrefs() { localStorage.setItem('prefs', JSON.stringify(prefs)); }
+    function saveHidden() { localStorage.setItem('hidden', JSON.stringify(hidden)); }
+    function saveWeek() { localStorage.setItem('week', JSON.stringify(week)); }
+    saveHidden();
+
+    function esc(s) { return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
 
     // ---------- Профиль и норма ----------
     function calculate() {
@@ -112,8 +152,27 @@
       localStorage.setItem('profile', JSON.stringify(p));
     }
 
-    // ---------- Вспомогательные функции ----------
-    function randomOf(list) { return list[Math.floor(Math.random() * list.length)]; }
+    // ---------- Правила подбора блюд ----------
+    // Блюдо подходит, если оно не скрыто и в нём нет продуктов из «Не ем»
+    function isAllowed(r) {
+      if (hidden.includes(r.id)) return false;
+      return !r.ingredients.some(g => prefs[g.name] === 'avoid');
+    }
+
+    function likedCount(r) { return r.ingredients.filter(g => prefs[g.name] === 'like').length; }
+
+    // «Вес» блюда: каждый любимый продукт добавляет один «лотерейный билет» (максимум +3)
+    function weightOf(r) { return 1 + Math.min(likedCount(r), 3); }
+
+    function weightedPick(list) {
+      const w = list.map(weightOf);
+      let x = Math.random() * w.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < list.length; i++) {
+        x -= w[i];
+        if (x < 0) return list[i];
+      }
+      return list[list.length - 1];
+    }
 
     // Превращает рецепт в пункт плана: запоминаем id и размер порции
     function makeItem(r, meal) {
@@ -123,41 +182,143 @@
       return { id: r.id, portion };
     }
 
-    function saveWeek() { localStorage.setItem('week', JSON.stringify(week)); }
+    // ---------- Экран «Мои продукты» ----------
+    function categoryOf(name) {
+      const n = name.toLowerCase();
+      for (const [cat, words] of CAT_KEYWORDS) {
+        if (words.some(w => n.includes(w))) return cat;
+      }
+      return 'Другое';
+    }
+
+    function updatePrefsInfo() {
+      const vals = Object.values(prefs);
+      const avoid = vals.filter(v => v === 'avoid').length;
+      const like = vals.filter(v => v === 'like').length;
+      let html = `Не ем: ${avoid} · Люблю: ${like} · Скрыто блюд: ${hidden.length}`;
+      html += ` · <a href="#" onclick="resetPrefs(); return false;">Сбросить всё</a>`;
+      document.getElementById('prefsInfo').innerHTML = html;
+    }
+
+    function openPrefs(thenGen) {
+      prefsThenGen = thenGen;
+      renderPrefs();
+      document.getElementById('prefs').style.display = 'block';
+    }
+
+    function renderPrefs() {
+      const names = [...new Set(recipes.flatMap(r => r.ingredients.map(g => g.name)))];
+      let html = `<div class="sheet"><h3>Что ты не ешь, а что любишь?</h3>
+        <p class="meta">«Не ем»: блюда с этим продуктом не попадут в план. «Люблю»: такие блюда будут выпадать чаще.</p>`;
+
+      CAT_ORDER.forEach(cat => {
+        const list = names.filter(n => categoryOf(n) === cat).sort((a, b) => a.localeCompare(b, 'ru'));
+        if (list.length === 0) return;
+        html += `<h4 class="cat">${cat}</h4>`;
+        list.forEach(n => {
+          const v = prefs[n] || 'ok';
+          html += `<div class="prow"><span>${n}</span>
+            <select data-name="${esc(n)}" onchange="setPref(this.dataset.name, this.value)">
+              <option value="ok" ${v === 'ok' ? 'selected' : ''}>Нормально</option>
+              <option value="like" ${v === 'like' ? 'selected' : ''}>Люблю</option>
+              <option value="avoid" ${v === 'avoid' ? 'selected' : ''}>Не ем</option>
+            </select></div>`;
+        });
+      });
+      html += `<button onclick="closePrefs()">Готово</button></div>`;
+      document.getElementById('prefs').innerHTML = html;
+    }
+
+    function setPref(name, value) {
+      if (value === 'ok') delete prefs[name];
+      else prefs[name] = value;
+      savePrefs();
+      updatePrefsInfo();
+    }
+
+    function closePrefs() {
+      localStorage.setItem('prefsSeen', '1');
+      document.getElementById('prefs').style.display = 'none';
+      updatePrefsInfo();
+      if (prefsThenGen) {
+        prefsThenGen = false;
+        generateWeek();
+      } else if (fixWeek()) {
+        saveWeek();
+        renderWeek();
+      }
+    }
+
+    function resetPrefs() {
+      if (!confirm('Сбросить все настройки продуктов и вернуть скрытые блюда?')) return;
+      prefs = {};
+      hidden = [];
+      savePrefs();
+      saveHidden();
+      localStorage.removeItem('prefsSeen');
+      updatePrefsInfo();
+    }
+
+    // Если в уже составленной неделе есть блюда, которые теперь не подходят, заменяем их
+    function fixWeek() {
+      if (!week) return false;
+      let changed = false;
+      week.forEach((day, d) => day.forEach((item, m) => {
+        const r = recipes.find(x => x.id === item.id);
+        if (r && isAllowed(r)) return;
+        const meal = MEALS[m];
+        const pool = recipes.filter(x => x.meal === meal && isAllowed(x));
+        if (pool.length === 0) return;
+        const usedNow = week.map(dd => dd[m].id);
+        let fresh = pool.filter(x => !usedNow.includes(x.id));
+        if (fresh.length === 0) fresh = pool;
+        week[d][m] = makeItem(weightedPick(fresh), meal);
+        changed = true;
+      }));
+      return changed;
+    }
 
     // ---------- Генератор недели ----------
     function generateWeek() {
       if (!target) { alert('Сначала рассчитай норму'); return; }
+      // если продукты ещё ни разу не настраивались, сначала спрашиваем про них
+      if (!localStorage.getItem('prefsSeen')) { openPrefs(true); return; }
+
       const used = { breakfast: [], lunch: [], dinner: [] };
-      week = [];
+      const newWeek = [];
 
       for (let d = 0; d < 7; d++) {
         const day = [];
         for (const meal of MEALS) {
-          const pool = recipes.filter(r => r.meal === meal && !hidden.includes(r.id));
-          if (pool.length === 0) { alert('Все блюда для этого приёма пищи скрыты. Нажми «Вернуть все» внизу.'); return; }
+          const pool = recipes.filter(r => r.meal === meal && isAllowed(r));
+          if (pool.length === 0) {
+            alert('Для приёма пищи «' + MEAL_NAMES[meal] + '» не осталось подходящих блюд. Открой «Настроить продукты» или нажми «Сбросить всё».');
+            return;
+          }
           let fresh = pool.filter(r => !used[meal].slice(-2).includes(r.id));
           if (fresh.length === 0) fresh = pool;
-          const r = randomOf(fresh);
+          const r = weightedPick(fresh);
           used[meal].push(r.id);
           day.push(makeItem(r, meal));
         }
-        week.push(day);
+        newWeek.push(day);
       }
+      week = newWeek;
       saveWeek();
       renderWeek();
     }
 
-    // ---------- Случайная замена / «Не люблю» ----------
+    // ---------- Случайная замена / «Не люблю» блюдо ----------
     function replaceMeal(d, m, hide) {
       const meal = MEALS[m];
       const current = week[d][m].id;
-      const pool = recipes.filter(r => r.meal === meal && r.id !== current && !hidden.includes(r.id));
+      const pool = recipes.filter(r => r.meal === meal && r.id !== current && isAllowed(r));
       if (pool.length === 0) { alert('Альтернатив пока нет. Добавим больше рецептов!'); return; }
 
       if (hide) {
         hidden.push(current);
-        localStorage.setItem('hidden', JSON.stringify(hidden));
+        saveHidden();
+        updatePrefsInfo();
       }
       // если «не люблю», меняем это блюдо везде, где оно стоит в плане
       const days = hide ? week.map((_, i) => i).filter(i => week[i][m].id === current) : [d];
@@ -165,15 +326,9 @@
         const usedNow = week.map(day => day[m].id);
         let fresh = pool.filter(r => !usedNow.includes(r.id));
         if (fresh.length === 0) fresh = pool;
-        week[i][m] = makeItem(randomOf(fresh), meal);
+        week[i][m] = makeItem(weightedPick(fresh), meal);
       });
       saveWeek();
-      renderWeek();
-    }
-
-    function resetHidden() {
-      hidden = [];
-      localStorage.setItem('hidden', '[]');
       renderWeek();
     }
 
@@ -192,7 +347,9 @@
       const { d, m } = pickCtx;
       const meal = MEALS[m];
       const current = week[d][m].id;
-      const list = recipes.filter(r => r.meal === meal && r.id !== current && !hidden.includes(r.id));
+      const list = recipes.filter(r => r.meal === meal && r.id !== current && isAllowed(r));
+      // блюда с любимыми продуктами показываем первыми
+      list.sort((a, b) => likedCount(b) - likedCount(a));
 
       let html = `<div class="sheet"><h3>${MEAL_NAMES[meal]}: выбери замену</h3>`;
       if (list.length === 0) {
@@ -202,8 +359,9 @@
       }
       list.forEach(r => {
         const x = makeItem(r, meal).portion;
+        const star = likedCount(r) > 0 ? '★ ' : '';
         html += `<div class="opt">
-          <b>${r.name}</b>
+          <b>${star}${r.name}</b>
           <div class="meta">${Math.round(r.kcal * x)} ккал · ${r.time} мин</div>
           <button class="mini" onclick="pickRecipe('${r.id}')">Выбрать</button>
           <button class="mini warn" onclick="hideRecipe('${r.id}')">Не люблю</button>
@@ -223,11 +381,10 @@
     }
 
     function hideRecipe(id) {
-      if (!hidden.includes(id)) {
-        hidden.push(id);
-        localStorage.setItem('hidden', JSON.stringify(hidden));
-      }
-      renderPicker();   // обновляем список: скрытое блюдо исчезает
+      if (!hidden.includes(id)) hidden.push(id);
+      saveHidden();
+      updatePrefsInfo();
+      renderPicker();   // обновляем список: блюдо исчезает
     }
 
     // ---------- Отрисовка недели ----------
@@ -263,11 +420,6 @@
           ${items}
         </div>`;
       });
-
-      if (hidden.length > 0) {
-        html += `<div class="hiddenInfo">Скрыто блюд: ${hidden.length} ·
-          <a href="#" onclick="resetHidden(); return false;">Вернуть все</a></div>`;
-      }
       document.getElementById('week').innerHTML = html;
     }
 
@@ -278,12 +430,14 @@
       FIELDS.forEach(id => document.getElementById(id).value = p[id]);
       calculate();
     }
+    updatePrefsInfo();
 
     fetch('recipes.json')
       .then(res => res.json())
       .then(data => {
         recipes = data;
         document.getElementById('genBtn').disabled = false;
+        document.getElementById('prefsBtn').disabled = false;
         const savedWeek = localStorage.getItem('week');
         if (savedWeek) { week = JSON.parse(savedWeek); renderWeek(); }
       })
