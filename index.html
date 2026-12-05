@@ -2,35 +2,61 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Мой план питания</title>
   <style>
-    body { font-family: -apple-system, sans-serif; margin: 0; padding: 20px; background: #f5f7f5; color: #1c2b1f; }
-    h1 { font-size: 24px; }
-    h2 { font-size: 20px; margin-top: 28px; }
+    :root { --g: #2e7d4f; --bg: #f3f6f3; --muted: #5b6b5f; --line: #e3e9e4; }
+    body { font-family: -apple-system, sans-serif; margin: 0; padding: 20px 16px 110px; background: var(--bg); color: #1c2b1f; }
+    h1 { font-size: 26px; margin: 8px 0 2px; }
+    h2 { font-size: 20px; margin: 28px 0 8px; }
+    h3 { margin: 0 0 4px; font-size: 18px; }
+    .sub { color: var(--muted); margin-bottom: 14px; }
     label { display: block; margin: 14px 0 4px; font-weight: 600; }
     input, select { width: 100%; padding: 12px; font-size: 16px; border: 1px solid #c9d3cb; border-radius: 10px; box-sizing: border-box; background: #fff; }
-    button { width: 100%; margin-top: 20px; padding: 14px; font-size: 17px; background: #2e7d4f; color: #fff; border: 0; border-radius: 10px; }
+    button { width: 100%; margin-top: 14px; padding: 14px; font-size: 17px; background: var(--g); color: #fff; border: 0; border-radius: 12px; }
     button:disabled { background: #9bb8a7; }
     button.mini { width: auto; margin: 10px 8px 4px 0; padding: 8px 14px; font-size: 14px; }
     button.warn { background: #b3472f; }
     button.gray { background: #6b7a6f; }
-    #result { margin-top: 24px; padding: 16px; background: #fff; border-radius: 12px; display: none; }
+    .card { background: #fff; border-radius: 16px; padding: 14px; margin-top: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.07); }
+    .card.today { border: 2px solid var(--g); }
+    .meta { color: var(--muted); font-size: 14px; font-weight: 400; }
+    .info { margin-top: 8px; color: var(--muted); font-size: 14px; line-height: 1.6; }
     .big { font-size: 32px; font-weight: 700; }
-    .day { background: #fff; border-radius: 12px; padding: 14px; margin-top: 14px; }
-    .day h3 { margin: 0 0 4px; font-size: 18px; }
-    .totals { color: #5b6b5f; font-size: 14px; margin-bottom: 8px; }
-    details { border-top: 1px solid #e3e9e4; padding: 10px 0; }
+    #result { display: none; }
+    .totals { color: var(--muted); font-size: 14px; margin-bottom: 8px; }
+    details { border-top: 1px solid var(--line); padding: 10px 0; }
     summary { cursor: pointer; font-weight: 600; }
-    .meta { color: #5b6b5f; font-size: 14px; font-weight: 400; }
     ul, ol { margin: 8px 0; padding-left: 20px; }
-    .info { margin-top: 12px; color: #5b6b5f; font-size: 14px; line-height: 1.6; }
+
+    /* вкладки */
+    .tab { display: none; }
+    .tab.active { display: block; }
+    #nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: #fff; border-top: 1px solid var(--line);
+           padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+    #nav button { flex: 1; margin: 0; padding: 8px 0 6px; background: none; color: var(--muted); border-radius: 0; font-size: 11px;
+                  display: flex; flex-direction: column; align-items: center; }
+    #nav button .ic { font-size: 22px; }
+    #nav button.active { color: var(--g); font-weight: 600; }
+
+    /* «Сегодня» */
+    .bar { height: 12px; background: var(--line); border-radius: 6px; overflow: hidden; margin: 10px 0 6px; }
+    .bar > div { height: 100%; background: var(--g); }
+    .mrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .mlabel { color: var(--g); font-size: 13px; font-weight: 600; text-transform: uppercase; }
+    .mname { font-size: 17px; font-weight: 600; margin: 2px 0; }
+    .meal.done .mname { color: #8a978d; text-decoration: line-through; }
+    button.eat { width: auto; margin: 0; padding: 10px 14px; font-size: 15px; background: var(--line); color: #1c2b1f; white-space: nowrap; }
+    button.eat.on { background: var(--g); color: #fff; }
+    .empty { text-align: center; padding: 24px 12px; color: var(--muted); }
+
+    /* окна поверх всего */
     #picker, #prefs { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); overflow-y: auto; padding: 16px; box-sizing: border-box; z-index: 10; }
     .sheet { background: #fff; border-radius: 14px; padding: 16px; }
-    .opt { border-top: 1px solid #e3e9e4; padding: 10px 0; }
-    h4.cat { margin: 18px 0 4px; color: #2e7d4f; font-size: 16px; }
-    .prow { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-top: 1px solid #e3e9e4; }
+    .opt { border-top: 1px solid var(--line); padding: 10px 0; }
+    h4.cat { margin: 18px 0 4px; color: var(--g); font-size: 16px; }
+    .prow { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
     .prow select { width: auto; padding: 8px; font-size: 15px; }
     label.shop { font-weight: 400; margin: 10px 0; display: flex; align-items: center; }
     label.shop input { width: auto; margin-right: 10px; transform: scale(1.3); }
@@ -38,51 +64,79 @@
   </style>
 </head>
 <body>
-  <h1>Мой профиль</h1>
 
-  <label>Пол</label>
-  <select id="sex"><option value="m">Мужской</option><option value="f">Женский</option></select>
+  <!-- ВКЛАДКА: СЕГОДНЯ -->
+  <section class="tab" id="tab-today"><div id="todayBox"></div></section>
 
-  <label>Возраст (лет)</label>
-  <input id="age" type="number" inputmode="numeric">
+  <!-- ВКЛАДКА: НЕДЕЛЯ -->
+  <section class="tab" id="tab-week">
+    <h1>План на неделю</h1>
+    <div class="sub">3 приёма пищи в день, порции под твою норму</div>
+    <button id="genBtn" class="needs-data" onclick="generateWeek()" disabled>Составить неделю</button>
+    <button class="gray needs-data" onclick="openPrefs(false)" disabled>Продукты и кухни</button>
+    <div id="week"></div>
+  </section>
 
-  <label>Рост (см)</label>
-  <input id="height" type="number" inputmode="numeric">
+  <!-- ВКЛАДКА: ПОКУПКИ -->
+  <section class="tab" id="tab-shop">
+    <h1>Покупки</h1>
+    <div class="sub">Список на неделю</div>
+    <div id="shopping"></div>
+  </section>
 
-  <label>Вес (кг)</label>
-  <input id="weight" type="number" inputmode="decimal">
+  <!-- ВКЛАДКА: ПРОФИЛЬ -->
+  <section class="tab" id="tab-profile">
+    <h1>Профиль</h1>
+    <div class="sub">От этих данных зависит твоя дневная норма</div>
 
-  <label>Активность</label>
-  <select id="activity">
-    <option value="1.2">Сидячий образ жизни</option>
-    <option value="1.375">Лёгкая (1-3 тренировки в неделю)</option>
-    <option value="1.55">Средняя (3-5 тренировок)</option>
-    <option value="1.725">Высокая (6-7 тренировок)</option>
-  </select>
+    <label>Пол</label>
+    <select id="sex"><option value="m">Мужской</option><option value="f">Женский</option></select>
 
-  <label>Цель</label>
-  <select id="goal">
-    <option value="lose">Похудение</option>
-    <option value="keep">Баланс</option>
-    <option value="gain">Набор массы</option>
-  </select>
+    <label>Возраст (лет)</label>
+    <input id="age" type="number" inputmode="numeric">
 
-  <button onclick="calculate()">Рассчитать норму</button>
+    <label>Рост (см)</label>
+    <input id="height" type="number" inputmode="numeric">
 
-  <div id="result">
-    <div>Твоя норма в день:</div>
-    <div class="big"><span id="kcal"></span> ккал</div>
-    <p>Белки: <b id="prot"></b> г<br>Жиры: <b id="fat"></b> г<br>Углеводы: <b id="carb"></b> г</p>
-  </div>
+    <label>Вес (кг)</label>
+    <input id="weight" type="number" inputmode="decimal">
 
-  <h2>Мои продукты и кухни</h2>
-  <div class="info" id="prefsInfo"></div>
-  <button id="prefsBtn" class="gray" onclick="openPrefs(false)" disabled>Настроить продукты и кухни</button>
+    <label>Активность</label>
+    <select id="activity">
+      <option value="1.2">Сидячий образ жизни</option>
+      <option value="1.375">Лёгкая (1-3 тренировки в неделю)</option>
+      <option value="1.55">Средняя (3-5 тренировок)</option>
+      <option value="1.725">Высокая (6-7 тренировок)</option>
+    </select>
 
-  <h2>План на неделю</h2>
-  <button id="genBtn" onclick="generateWeek()" disabled>Составить неделю</button>
-  <div id="week"></div>
-  <div id="shopping"></div>
+    <label>Цель</label>
+    <select id="goal">
+      <option value="lose">Похудение</option>
+      <option value="keep">Баланс</option>
+      <option value="gain">Набор массы</option>
+    </select>
+
+    <button onclick="calculate()">Рассчитать норму</button>
+
+    <div id="result" class="card">
+      <div>Твоя норма в день:</div>
+      <div class="big"><span id="kcal"></span> ккал</div>
+      <p>Белки: <b id="prot"></b> г<br>Жиры: <b id="fat"></b> г<br>Углеводы: <b id="carb"></b> г</p>
+      <div class="meta" id="calcNote"></div>
+    </div>
+
+    <h2>Мои продукты и кухни</h2>
+    <div class="info" id="prefsInfo"></div>
+    <button id="prefsBtn" class="gray needs-data" onclick="openPrefs(false)" disabled>Настроить продукты и кухни</button>
+  </section>
+
+  <!-- НИЖНЯЯ ПАНЕЛЬ -->
+  <nav id="nav">
+    <button data-tab="today" onclick="showTab('today')"><span class="ic">🏠</span>Сегодня</button>
+    <button data-tab="week" onclick="showTab('week')"><span class="ic">📅</span>Неделя</button>
+    <button data-tab="shop" onclick="showTab('shop')"><span class="ic">🛒</span>Покупки</button>
+    <button data-tab="profile" onclick="showTab('profile')"><span class="ic">👤</span>Профиль</button>
+  </nav>
 
   <div id="prefs"></div>
   <div id="picker"></div>
@@ -115,10 +169,12 @@
     let pickCtx = null;  // какой приём пищи какого дня сейчас меняем
     let prefsThenGen = false;  // после настройки сразу составить неделю?
 
-    // Предпочтения: { 'Креветки очищенные': 'avoid' | 'like', 'кухня:Итальянская': 'like' }, «нормально» не храним
+    // Предпочтения: { 'Креветки очищенные': 'avoid' | 'like', 'кухня:Итальянская': 'like' }
     let prefs = JSON.parse(localStorage.getItem('prefs') || '{}');
     // Скрытые блюда («не люблю» конкретное блюдо): список id
     let hidden = JSON.parse(localStorage.getItem('hidden') || '[]');
+    // Что съедено: { '2026-12-05|0': 'b1' }, то есть «в этот день, на этом приёме пищи съедено блюдо b1»
+    let eaten = JSON.parse(localStorage.getItem('eaten') || '{}');
 
     // Перенос отметок из старой версии (оценка блюд по одному)
     const oldTaste = JSON.parse(localStorage.getItem('taste') || '{}');
@@ -129,9 +185,29 @@
     function savePrefs() { localStorage.setItem('prefs', JSON.stringify(prefs)); }
     function saveHidden() { localStorage.setItem('hidden', JSON.stringify(hidden)); }
     function saveWeek() { localStorage.setItem('week', JSON.stringify(week)); }
+    function saveEaten() { localStorage.setItem('eaten', JSON.stringify(eaten)); }
     saveHidden();
 
     function esc(s) { return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+    function todayStr() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function todayIndex() { return (new Date().getDay() + 6) % 7; }   // 0 = понедельник
+
+    // ---------- Вкладки ----------
+    function showTab(name) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name));
+      document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+      window.scrollTo(0, 0);
+    }
+
+    // Перерисовываем всё сразу, чтобы вкладки не расходились между собой
+    function renderAll() {
+      renderToday();
+      renderWeek();
+      renderShopping();
+    }
 
     // ---------- Профиль и норма ----------
     function calculate() {
@@ -149,31 +225,33 @@
       const fat = Math.round(kcal * 0.25 / 9);
       const carb = Math.round((kcal - prot * 4 - fat * 9) / 4);
 
+      const prevKcal = target ? target.kcal : null;
       target = { kcal, prot, fat, carb };
       document.getElementById('kcal').textContent = kcal;
       document.getElementById('prot').textContent = prot;
       document.getElementById('fat').textContent = fat;
       document.getElementById('carb').textContent = carb;
       document.getElementById('result').style.display = 'block';
+      document.getElementById('calcNote').textContent =
+        (week && prevKcal !== null && prevKcal !== kcal)
+          ? 'Норма изменилась. Открой «Неделя» и нажми «Составить неделю», чтобы порции пересчитались.' : '';
       localStorage.setItem('profile', JSON.stringify(p));
+      if (recipes.length) renderAll();
     }
 
     // ---------- Правила подбора блюд ----------
-    // Блюдо подходит, если оно не скрыто, и в нём нет «не ем» продуктов, и его кухня не исключена
     function isAllowed(r) {
       if (hidden.includes(r.id)) return false;
       if (prefs['кухня:' + r.cuisine] === 'avoid') return false;
       return !r.ingredients.some(g => prefs[g.name] === 'avoid');
     }
 
-    // Сколько «любимого» в блюде: любимые продукты + любимая кухня
     function likedCount(r) {
       let n = r.ingredients.filter(g => prefs[g.name] === 'like').length;
       if (prefs['кухня:' + r.cuisine] === 'like') n += 1;
       return n;
     }
 
-    // «Вес» блюда: каждое «любимое» добавляет один «лотерейный билет» (максимум +3)
     function weightOf(r) { return 1 + Math.min(likedCount(r), 3); }
 
     function weightedPick(list) {
@@ -186,7 +264,6 @@
       return list[list.length - 1];
     }
 
-    // Превращает рецепт в пункт плана: запоминаем id и размер порции
     function makeItem(r, meal) {
       let portion = (target.kcal * SPLIT[meal]) / r.kcal;
       portion = Math.min(1.8, Math.max(0.6, portion));
@@ -194,7 +271,7 @@
       return { id: r.id, portion };
     }
 
-    // ---------- Экран «Мои продукты и кухни» ----------
+    // ---------- Экран «Продукты и кухни» ----------
     function categoryOf(name) {
       const n = name.toLowerCase();
       for (const [cat, words] of CAT_KEYWORDS) {
@@ -207,9 +284,9 @@
       const vals = Object.values(prefs);
       const avoid = vals.filter(v => v === 'avoid').length;
       const like = vals.filter(v => v === 'like').length;
-      let html = `Исключено: ${avoid} · Люблю: ${like} · Скрыто блюд: ${hidden.length}`;
-      html += ` · <a href="#" onclick="resetPrefs(); return false;">Сбросить всё</a>`;
-      document.getElementById('prefsInfo').innerHTML = html;
+      document.getElementById('prefsInfo').innerHTML =
+        `Исключено: ${avoid} · Люблю: ${like} · Скрыто блюд: ${hidden.length}
+         · <a href="#" onclick="resetPrefs(); return false;">Сбросить всё</a>`;
     }
 
     function openPrefs(thenGen) {
@@ -218,7 +295,6 @@
       document.getElementById('prefs').style.display = 'block';
     }
 
-    // Одна строка настройки: название + выбор «Нормально / Люблю / Не ем»
     function prefRow(key, label) {
       const v = prefs[key] || 'ok';
       return `<div class="prow"><span>${label}</span>
@@ -265,7 +341,7 @@
         generateWeek();
       } else if (fixWeek()) {
         saveWeek();
-        renderWeek();
+        renderAll();
       }
     }
 
@@ -300,8 +376,7 @@
 
     // ---------- Генератор недели ----------
     function generateWeek() {
-      if (!target) { alert('Сначала рассчитай норму'); return; }
-      // если вкусы ещё ни разу не настраивались, сначала спрашиваем про них
+      if (!target) { alert('Сначала заполни профиль и рассчитай норму'); showTab('profile'); return; }
       if (!localStorage.getItem('prefsSeen')) { openPrefs(true); return; }
 
       const used = { breakfast: [], lunch: [], dinner: [] };
@@ -312,14 +387,12 @@
         for (const meal of MEALS) {
           const pool = recipes.filter(r => r.meal === meal && isAllowed(r));
           if (pool.length === 0) {
-            alert('Для приёма пищи «' + MEAL_NAMES[meal] + '» не осталось подходящих блюд. Открой «Настроить продукты и кухни» или нажми «Сбросить всё».');
+            alert('Для приёма пищи «' + MEAL_NAMES[meal] + '» не осталось подходящих блюд. Открой «Продукты и кухни» или нажми «Сбросить всё».');
             return;
           }
-          // не повторяем блюдо из двух последних дней
           const lastIds = used[meal].slice(-2);
           let fresh = pool.filter(r => !lastIds.includes(r.id));
           if (fresh.length === 0) fresh = pool;
-          // и стараемся не повторять кухню подряд
           const lastCuisines = lastIds.map(id => (recipes.find(x => x.id === id) || {}).cuisine);
           const diverse = fresh.filter(r => !lastCuisines.includes(r.cuisine));
           if (diverse.length > 0) fresh = diverse;
@@ -331,9 +404,10 @@
         newWeek.push(day);
       }
       week = newWeek;
-      localStorage.removeItem('shopChecked');   // новая неделя: галочки в списке покупок сбрасываем
+      document.getElementById('calcNote').textContent = '';
+      localStorage.removeItem('shopChecked');
       saveWeek();
-      renderWeek();
+      renderAll();
     }
 
     // ---------- Случайная замена / «Не люблю» блюдо ----------
@@ -348,7 +422,6 @@
         saveHidden();
         updatePrefsInfo();
       }
-      // если «не люблю», меняем это блюдо везде, где оно стоит в плане
       const days = hide ? week.map((_, i) => i).filter(i => week[i][m].id === current) : [d];
       days.forEach(i => {
         const usedNow = week.map(day => day[m].id);
@@ -357,7 +430,7 @@
         week[i][m] = makeItem(weightedPick(fresh), meal);
       });
       saveWeek();
-      renderWeek();
+      renderAll();
     }
 
     // ---------- Окно выбора замены ----------
@@ -376,7 +449,6 @@
       const meal = MEALS[m];
       const current = week[d][m].id;
       const list = recipes.filter(r => r.meal === meal && r.id !== current && isAllowed(r));
-      // блюда с любимым показываем первыми
       list.sort((a, b) => likedCount(b) - likedCount(a));
 
       let html = `<div class="sheet"><h3>${MEAL_NAMES[meal]}: выбери замену</h3>`;
@@ -405,32 +477,140 @@
       week[d][m] = makeItem(r, MEALS[m]);
       saveWeek();
       closePicker();
-      renderWeek();
+      renderAll();
     }
 
     function hideRecipe(id) {
       if (!hidden.includes(id)) hidden.push(id);
       saveHidden();
       updatePrefsInfo();
-      renderPicker();   // обновляем список: блюдо исчезает
+      renderPicker();
     }
 
-    // ---------- Список покупок ----------
-    // Показываем количество так, как его покупают
+    // ---------- Общие куски разметки ----------
+    // Ингредиенты, шаги и кнопки для одного блюда (используется на «Сегодня» и «Неделя»)
+    function recipeBody(r, x, d, mi) {
+      const ing = r.ingredients.map(g =>
+        `<li>${g.name}: ${Math.round(g.amount * x * 10) / 10} ${g.unit}</li>`).join('');
+      const steps = r.steps.map(s => `<li>${s}</li>`).join('');
+      return `<b>Ингредиенты (на 1 человека):</b><ul>${ing}</ul>
+        <b>Приготовление:</b><ol>${steps}</ol>
+        <button class="mini" onclick="openPicker(${d}, ${mi})">Заменить</button>
+        <button class="mini warn" onclick="replaceMeal(${d}, ${mi}, true)">Не люблю</button>`;
+    }
+
+    // ---------- Вкладка «Сегодня» ----------
+    function isEaten(dateKey, mi, item) { return eaten[dateKey + '|' + mi] === item.id; }
+
+    function toggleEaten(mi) {
+      const key = todayStr() + '|' + mi;
+      const item = week[todayIndex()][mi];
+      if (eaten[key] === item.id) delete eaten[key];
+      else eaten[key] = item.id;
+      saveEaten();
+      renderToday();
+    }
+
+    function renderToday() {
+      const box = document.getElementById('todayBox');
+      let dateTxt = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+      dateTxt = dateTxt.charAt(0).toUpperCase() + dateTxt.slice(1);
+      let html = `<h1>Сегодня</h1><div class="sub">${dateTxt}</div>`;
+
+      if (!target) {
+        box.innerHTML = html + `<div class="card empty">Сначала заполни профиль, чтобы я посчитал твою норму.
+          <button onclick="showTab('profile')">Открыть профиль</button></div>`;
+        return;
+      }
+      if (!week) {
+        box.innerHTML = html + `<div class="card empty">Плана на неделю пока нет.
+          <button class="needs-data" onclick="generateWeek()">Составить неделю</button></div>`;
+        return;
+      }
+
+      const byId = {};
+      recipes.forEach(r => byId[r.id] = r);
+      const d = todayIndex();
+      const dateKey = todayStr();
+      let plan = 0, k = 0, p = 0, f = 0, c = 0, cards = '';
+
+      week[d].forEach((item, mi) => {
+        const r = byId[item.id];
+        if (!r) return;
+        const x = item.portion;
+        const done = isEaten(dateKey, mi, item);
+        plan += r.kcal * x;
+        if (done) { k += r.kcal * x; p += r.p * x; f += r.f * x; c += r.c * x; }
+        cards += `<div class="card meal ${done ? 'done' : ''}">
+          <div class="mrow">
+            <div>
+              <div class="mlabel">${MEAL_NAMES[r.meal]}</div>
+              <div class="mname">${r.name}</div>
+              <div class="meta">${r.cuisine} · ${Math.round(r.kcal * x)} ккал · ${r.time} мин</div>
+            </div>
+            <button class="eat ${done ? 'on' : ''}" onclick="toggleEaten(${mi})">${done ? '✓ Съел' : 'Съел?'}</button>
+          </div>
+          <details><summary>Рецепт</summary>${recipeBody(r, x, d, mi)}</details>
+        </div>`;
+      });
+
+      const pct = Math.min(100, Math.round(k / target.kcal * 100));
+      const left = Math.max(0, target.kcal - Math.round(k));
+      html += `<div class="card">
+        <div><b>${Math.round(k)}</b> из ${target.kcal} ккал</div>
+        <div class="bar"><div style="width:${pct}%"></div></div>
+        <div class="meta">Осталось ${left} ккал · План на день: ${Math.round(plan)} ккал</div>
+        <div class="meta">Б ${Math.round(p)}/${target.prot} · Ж ${Math.round(f)}/${target.fat} · У ${Math.round(c)}/${target.carb}</div>
+      </div>` + cards;
+      box.innerHTML = html;
+    }
+
+    // ---------- Вкладка «Неделя» ----------
+    function renderWeek() {
+      const box = document.getElementById('week');
+      if (!week) { box.innerHTML = '<div class="card empty">Недели пока нет. Нажми «Составить неделю».</div>'; return; }
+      const byId = {};
+      recipes.forEach(r => byId[r.id] = r);
+      const today = todayIndex();
+      let html = '';
+
+      week.forEach((day, i) => {
+        let k = 0, p = 0, f = 0, c = 0, items = '';
+        day.forEach((item, mi) => {
+          const r = byId[item.id];
+          if (!r) return;
+          const x = item.portion;
+          k += r.kcal * x; p += r.p * x; f += r.f * x; c += r.c * x;
+          items += `<details>
+            <summary>${MEAL_NAMES[r.meal]}: ${r.name}
+              <div class="meta">${r.cuisine} · ${Math.round(r.kcal * x)} ккал · ${r.time} мин · порция ×${x}</div>
+            </summary>
+            ${recipeBody(r, x, i, mi)}
+          </details>`;
+        });
+        html += `<div class="card ${i === today ? 'today' : ''}">
+          <h3>${DAYS[i]}${i === today ? ' · сегодня' : ''}</h3>
+          <div class="totals">${Math.round(k)} ккал · Б ${Math.round(p)} · Ж ${Math.round(f)} · У ${Math.round(c)}</div>
+          ${items}
+        </div>`;
+      });
+      box.innerHTML = html;
+    }
+
+    // ---------- Вкладка «Покупки» ----------
     function formatAmount(t) {
       let a = t.amount;
       if (t.unit === 'шт') return Math.ceil(a - 0.01) + ' шт';
-      a = Math.ceil(a / 10) * 10;                       // округляем вверх до 10
+      a = Math.ceil(a / 10) * 10;
       if (t.unit === 'г' && a >= 1000) return parseFloat((a / 1000).toFixed(2)) + ' кг';
       if (t.unit === 'мл' && a >= 1000) return parseFloat((a / 1000).toFixed(2)) + ' л';
       return a + ' ' + t.unit;
     }
 
-    // Собираем все ингредиенты недели в один список, сгруппированный по отделам
     function groupedShopping() {
       const byId = {};
       recipes.forEach(r => byId[r.id] = r);
-      const totals = {};   // ключ: «название|единица»
+      const totals = {};
 
       week.forEach(day => day.forEach(item => {
         const r = byId[item.id];
@@ -452,10 +632,10 @@
 
     function renderShopping() {
       const box = document.getElementById('shopping');
-      if (!week) { box.innerHTML = ''; return; }
+      if (!week) { box.innerHTML = '<div class="card empty">Сначала составь неделю, и список появится здесь.</div>'; return; }
       const checked = JSON.parse(localStorage.getItem('shopChecked') || '[]');
 
-      let html = `<h2>Список покупок (на ${PEOPLE} чел.)</h2><div class="day">`;
+      let html = `<div class="card"><div class="meta">На ${PEOPLE} человека</div>`;
       groupedShopping().forEach(g => {
         html += `<h4 class="cat">${g.cat}</h4>`;
         g.list.forEach(i => {
@@ -488,43 +668,6 @@
         .catch(() => alert('Не удалось скопировать'));
     }
 
-    // ---------- Отрисовка недели ----------
-    function renderWeek() {
-      if (!week) return;
-      const byId = {};
-      recipes.forEach(r => byId[r.id] = r);
-      let html = '';
-
-      week.forEach((day, i) => {
-        let k = 0, p = 0, f = 0, c = 0, items = '';
-        day.forEach((item, mi) => {
-          const r = byId[item.id];
-          if (!r) return;
-          const x = item.portion;
-          k += r.kcal * x; p += r.p * x; f += r.f * x; c += r.c * x;
-          const ing = r.ingredients.map(g =>
-            `<li>${g.name}: ${Math.round(g.amount * x * 10) / 10} ${g.unit}</li>`).join('');
-          const steps = r.steps.map(s => `<li>${s}</li>`).join('');
-          items += `<details>
-            <summary>${MEAL_NAMES[r.meal]}: ${r.name}
-              <div class="meta">${r.cuisine} · ${Math.round(r.kcal * x)} ккал · ${r.time} мин · порция ×${x}</div>
-            </summary>
-            <b>Ингредиенты (на 1 человека):</b><ul>${ing}</ul>
-            <b>Приготовление:</b><ol>${steps}</ol>
-            <button class="mini" onclick="openPicker(${i}, ${mi})">Заменить</button>
-            <button class="mini warn" onclick="replaceMeal(${i}, ${mi}, true)">Не люблю</button>
-          </details>`;
-        });
-        html += `<div class="day">
-          <h3>${DAYS[i]}</h3>
-          <div class="totals">${Math.round(k)} ккал · Б ${Math.round(p)} · Ж ${Math.round(f)} · У ${Math.round(c)}</div>
-          ${items}
-        </div>`;
-      });
-      document.getElementById('week').innerHTML = html;
-      renderShopping();   // список покупок всегда пересчитывается вместе с планом
-    }
-
     // ---------- Запуск при открытии приложения ----------
     const saved = localStorage.getItem('profile');
     if (saved) {
@@ -533,6 +676,7 @@
       calculate();
     }
     updatePrefsInfo();
+    showTab(saved ? 'today' : 'profile');
 
     // Загружаем «оглавление», затем все пачки рецептов и склеиваем их в одну базу
     fetch('recipe-files.json')
@@ -540,11 +684,11 @@
       .then(files => Promise.all(files.map(f => fetch(f).then(res => res.json()))))
       .then(lists => {
         recipes = lists.flat();
-        recipes.forEach(r => { if (!r.cuisine) r.cuisine = 'Домашняя'; });   // у старых рецептов кухни нет
-        document.getElementById('genBtn').disabled = false;
-        document.getElementById('prefsBtn').disabled = false;
+        recipes.forEach(r => { if (!r.cuisine) r.cuisine = 'Домашняя'; });
+        document.querySelectorAll('.needs-data').forEach(b => b.disabled = false);
         const savedWeek = localStorage.getItem('week');
-        if (savedWeek) { week = JSON.parse(savedWeek); renderWeek(); }
+        if (savedWeek) week = JSON.parse(savedWeek);
+        renderAll();
       })
       .catch(() => alert('Не удалось загрузить рецепты'));
   </script>
