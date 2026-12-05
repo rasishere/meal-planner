@@ -13,6 +13,8 @@
     input, select { width: 100%; padding: 12px; font-size: 16px; border: 1px solid #c9d3cb; border-radius: 10px; box-sizing: border-box; background: #fff; }
     button { width: 100%; margin-top: 20px; padding: 14px; font-size: 17px; background: #2e7d4f; color: #fff; border: 0; border-radius: 10px; }
     button:disabled { background: #9bb8a7; }
+    button.mini { width: auto; margin: 10px 8px 4px 0; padding: 8px 14px; font-size: 14px; }
+    button.warn { background: #b3472f; }
     #result { margin-top: 24px; padding: 16px; background: #fff; border-radius: 12px; display: none; }
     .big { font-size: 32px; font-weight: 700; }
     .day { background: #fff; border-radius: 12px; padding: 14px; margin-top: 14px; }
@@ -22,6 +24,7 @@
     summary { cursor: pointer; font-weight: 600; }
     .meta { color: #5b6b5f; font-size: 14px; font-weight: 400; }
     ul, ol { margin: 8px 0; padding-left: 20px; }
+    .hiddenInfo { margin-top: 16px; color: #5b6b5f; font-size: 14px; }
   </style>
 </head>
 <body>
@@ -73,8 +76,10 @@
     const MEAL_NAMES = { breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин' };
     const SPLIT = { breakfast: 0.25, lunch: 0.40, dinner: 0.35 };
 
-    let target = null;   // дневная норма (заполняется после расчёта)
-    let recipes = [];    // база рецептов (загружается из recipes.json)
+    let target = null;   // дневная норма
+    let recipes = [];    // база рецептов из recipes.json
+    let week = null;     // текущий план недели
+    let hidden = JSON.parse(localStorage.getItem('hidden') || '[]');  // скрытые («не люблю») блюда
 
     // ---------- Профиль и норма ----------
     function calculate() {
@@ -101,43 +106,82 @@
       localStorage.setItem('profile', JSON.stringify(p));
     }
 
+    // ---------- Вспомогательные функции ----------
+    function randomOf(list) { return list[Math.floor(Math.random() * list.length)]; }
+
+    // Превращает рецепт в пункт плана: запоминаем id и размер порции
+    function makeItem(r, meal) {
+      let portion = (target.kcal * SPLIT[meal]) / r.kcal;
+      portion = Math.min(1.8, Math.max(0.6, portion));
+      portion = Math.round(portion * 10) / 10;
+      return { id: r.id, portion };
+    }
+
+    function saveWeek() { localStorage.setItem('week', JSON.stringify(week)); }
+
     // ---------- Генератор недели ----------
     function generateWeek() {
       if (!target) { alert('Сначала рассчитай норму'); return; }
       const used = { breakfast: [], lunch: [], dinner: [] };
-      const week = [];
+      week = [];
 
       for (let d = 0; d < 7; d++) {
         const day = [];
         for (const meal of MEALS) {
-          const pool = recipes.filter(r => r.meal === meal);
-          // не повторяем блюдо из двух последних дней
+          let pool = recipes.filter(r => r.meal === meal && !hidden.includes(r.id));
+          if (pool.length === 0) { alert('Все блюда для этого приёма пищи скрыты. Нажми «Вернуть все» внизу.'); return; }
           let fresh = pool.filter(r => !used[meal].slice(-2).includes(r.id));
           if (fresh.length === 0) fresh = pool;
-          const r = fresh[Math.floor(Math.random() * fresh.length)];
+          const r = randomOf(fresh);
           used[meal].push(r.id);
-
-          // подгоняем порцию под долю калорий этого приёма пищи
-          let portion = (target.kcal * SPLIT[meal]) / r.kcal;
-          portion = Math.min(1.8, Math.max(0.6, portion));
-          portion = Math.round(portion * 10) / 10;
-          day.push({ id: r.id, portion });
+          day.push(makeItem(r, meal));
         }
         week.push(day);
       }
-      localStorage.setItem('week', JSON.stringify(week));
-      renderWeek(week);
+      saveWeek();
+      renderWeek();
+    }
+
+    // ---------- Замена блюда ----------
+    function replaceMeal(d, m, hide) {
+      const meal = MEALS[m];
+      const current = week[d][m].id;
+      // кандидаты: тот же приём пищи, не текущее, не скрытые
+      const pool = recipes.filter(r => r.meal === meal && r.id !== current && !hidden.includes(r.id));
+      if (pool.length === 0) { alert('Альтернатив пока нет. Добавим больше рецептов!'); return; }
+
+      if (hide) {
+        hidden.push(current);
+        localStorage.setItem('hidden', JSON.stringify(hidden));
+      }
+      // если «не люблю», меняем это блюдо везде, где оно стоит в плане
+      const days = hide ? week.map((_, i) => i).filter(i => week[i][m].id === current) : [d];
+      days.forEach(i => {
+        const usedNow = week.map(day => day[m].id);
+        let fresh = pool.filter(r => !usedNow.includes(r.id));
+        if (fresh.length === 0) fresh = pool;
+        week[i][m] = makeItem(randomOf(fresh), meal);
+      });
+      saveWeek();
+      renderWeek();
+    }
+
+    function resetHidden() {
+      hidden = [];
+      localStorage.setItem('hidden', '[]');
+      renderWeek();
     }
 
     // ---------- Отрисовка недели ----------
-    function renderWeek(week) {
+    function renderWeek() {
+      if (!week) return;
       const byId = {};
       recipes.forEach(r => byId[r.id] = r);
       let html = '';
 
       week.forEach((day, i) => {
         let k = 0, p = 0, f = 0, c = 0, items = '';
-        day.forEach(item => {
+        day.forEach((item, mi) => {
           const r = byId[item.id];
           if (!r) return;
           const x = item.portion;
@@ -151,6 +195,8 @@
             </summary>
             <b>Ингредиенты (на 1 человека):</b><ul>${ing}</ul>
             <b>Приготовление:</b><ol>${steps}</ol>
+            <button class="mini" onclick="replaceMeal(${i}, ${mi}, false)">Заменить</button>
+            <button class="mini warn" onclick="replaceMeal(${i}, ${mi}, true)">Не люблю</button>
           </details>`;
         });
         html += `<div class="day">
@@ -159,6 +205,11 @@
           ${items}
         </div>`;
       });
+
+      if (hidden.length > 0) {
+        html += `<div class="hiddenInfo">Скрыто блюд: ${hidden.length} ·
+          <a href="#" onclick="resetHidden(); return false;">Вернуть все</a></div>`;
+      }
       document.getElementById('week').innerHTML = html;
     }
 
@@ -176,7 +227,7 @@
         recipes = data;
         document.getElementById('genBtn').disabled = false;
         const savedWeek = localStorage.getItem('week');
-        if (savedWeek) renderWeek(JSON.parse(savedWeek));
+        if (savedWeek) { week = JSON.parse(savedWeek); renderWeek(); }
       })
       .catch(() => alert('Не удалось загрузить рецепты'));
   </script>
